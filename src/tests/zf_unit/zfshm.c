@@ -58,7 +58,7 @@ static int fini(struct zf_stack* stack, struct zf_attr* attr)
 }
 
 
-#define NUM_TESTS 3
+#define NUM_TESTS 5
 
 static int test(struct zf_stack* stack, struct zf_attr* attr)
 {
@@ -82,6 +82,15 @@ static int test(struct zf_stack* stack, struct zf_attr* attr)
   /* Dump the stack and make sure that we survive. */
   zf_stack_dump(remapped_stack);
   pass("Survived zf_stack_dump().");
+
+  ok(zf_stack_abi_is_compatible(stack),
+     "Freshly-created stack is ABI-compatible.");
+
+  uint64_t saved = stack->abi_fingerprint;
+  stack->abi_fingerprint ^= 1;
+  ok(! zf_stack_abi_is_compatible(stack),
+     "Corrupted fingerprint is detected.");
+  stack->abi_fingerprint = saved;
 
   done_testing();
 }
