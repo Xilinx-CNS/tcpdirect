@@ -558,6 +558,7 @@ static void zf_stack_init_state(struct zf_stack_impl* sti,
                      sti->muxer.resources);
 
   st->magic = zf_stack::MAGIC_VALUE;
+  st->abi_fingerprint = zf_stack_abi_fingerprint();
 }
 
 
