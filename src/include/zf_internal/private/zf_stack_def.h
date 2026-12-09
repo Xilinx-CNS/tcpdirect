@@ -61,6 +61,9 @@ struct zf_stack {
   static constexpr unsigned MAGIC_VALUE = 0x70805040;
   static constexpr unsigned MAGIC_DESTROYED_VALUE = 0x7F8F5F4F;
   unsigned magic;
+  /* Fingerpint is auto-derived at compile time; see zf_stack_abi_fingerprint()
+   * Do NOT move - keep immediately following `magic` */
+  uint64_t abi_fingerprint;
   char st_name[ZF_STACK_NAME_SIZE]; /* Not necessarily null-terminated */
 
   struct {
@@ -321,6 +324,34 @@ struct zf_stack_impl {
 
 static_assert(sizeof(zf_stack_impl) < HUGE_PAGE_SIZE,
               "zf_stack_impl struct need to fit into single huge page");
+
+
+namespace zf_abi_detail {
+  constexpr uint64_t fnv1a_mix(uint64_t h, uint64_t v)
+  {
+    return (h ^ v) * 1099511628211ull;
+  }
+}
+
+/* Auto-derived at compile time from the sizes of the structs that
+ * zf_stackdump reads directly out of shared memory
+ * N.B. only catches a nested struct changing size, not same-size field
+ * reordering */
+constexpr uint64_t zf_stack_abi_fingerprint()
+{
+  uint64_t h = 1469598103934665603ull; /* FNV-1a 64-bit offset basis */
+  h = zf_abi_detail::fnv1a_mix(h, sizeof(ef_vi));
+  h = zf_abi_detail::fnv1a_mix(h, sizeof(struct zf_stack_nic));
+  h = zf_abi_detail::fnv1a_mix(h, sizeof(struct zf_stack));
+  h = zf_abi_detail::fnv1a_mix(h, sizeof(struct zf_stack_impl));
+  return h;
+}
+
+static inline bool zf_stack_abi_is_compatible(const struct zf_stack* stack)
+{
+  return stack->magic == zf_stack::MAGIC_VALUE &&
+         stack->abi_fingerprint == zf_stack_abi_fingerprint();
+}
 
 
 /* Infers address of zf_stack from a zocket (or any member of ztack),

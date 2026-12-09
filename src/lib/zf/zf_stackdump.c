@@ -9,6 +9,8 @@
 #include <zf_internal/private/zf_hal.h>
 #include <zf_internal/zf_stackdump.h>
 
+#include <inttypes.h>
+
 
 template<typename Zocket, typename Resource, typename DumpZocket>
 static void dump_zockets(SkewPointer<zf_stack> stack, Zocket* zockets,
@@ -218,8 +220,25 @@ int zf_get_all_stack_shm_ids(int onload_dh, int* shm_ids, size_t count)
  * however, be passed to zf_stack_dump() and related functions. */
 int zf_stack_map(int onload_dh, int stack_shm_id, struct zf_stack** stack_out)
 {
-  return oo_dshm_map(onload_dh, OO_DSHM_CLASS_ZF_STACK, stack_shm_id,
-                     ZF_STACK_ALLOC_SIZE, (void**) stack_out);
+  int rc = oo_dshm_map(onload_dh, OO_DSHM_CLASS_ZF_STACK, stack_shm_id,
+                       ZF_STACK_ALLOC_SIZE, (void**) stack_out);
+  if( rc != 0 )
+    return rc;
+
+  if( ! zf_stack_abi_is_compatible(*stack_out) ) {
+    /* Only the fixed-offset fingerprint can be trusted here.
+     * sti_on_version/sti_zf_version are not safe to print here */
+    zf_log(NULL, "zf_stack_map: stack %d has an incompatible ABI "
+           "(fingerprint 0x%" PRIx64 ", expected 0x%" PRIx64 "). This "
+           "build of zf_stackdump does not match the TCPDirect/Onload "
+           "build that created the stack.\n",
+           stack_shm_id, (*stack_out)->abi_fingerprint,
+           zf_stack_abi_fingerprint());
+    *stack_out = NULL;
+    return -EPROTO;
+  }
+
+  return 0;
 }
 
 
