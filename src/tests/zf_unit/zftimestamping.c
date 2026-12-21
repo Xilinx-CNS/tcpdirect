@@ -603,6 +603,57 @@ struct TCPTests: TCPParent {
     cmp_ok(ts_correct, "==", 1, "Coalesced packets have correct timestamps");
   }
 
+#ifdef ZF_DEVEL
+  /* ON-17739: a fast-path send that fails because the txq is full (e.g.
+   * zf_send() returning -EAGAIN) must still accept the data and queue it
+   * for retransmission, but must NOT prepare a hw timestamp report, since
+   * nothing was actually submitted to the NIC. A stray report here
+   * desyncs the per-zocket report FIFO, so every later report for this
+   * zocket gets matched against the wrong completion. */
+  static void test_fast_send_failure(struct zf_stack *st, struct zft *ztx)
+  {
+    /* Quiesce first: the fast path requires an empty, fully-acked send
+     * queue, so make sure nothing is left outstanding from earlier tests. */
+    send_n(st, ztx, 32, 1);
+    while( zf_reactor_perform(st) );
+
+    zf_pkt_report r;
+    int got;
+    for( got = 8; got == 8; ) {
+      got = 8;
+      zf_pkt_report drain[8];
+      ZF_TRY(zft_get_tx_timestamps(ztx, drain, &got));
+    }
+
+    const int pl = 48;
+
+    st->flags |= ZF_STACK_FLAG_DEVEL_NO_TX;
+    int len = send_n(st, ztx, pl, 1);
+    st->flags &= ~ZF_STACK_FLAG_DEVEL_NO_TX;
+    cmp_ok(len, "==", pl,
+          "fast send accepted data despite simulated full txq");
+
+    got = 1;
+    ZF_TRY(zft_get_tx_timestamps(ztx, &r, &got));
+    cmp_ok(got, "==", 0, "no stray tx report from the failed send");
+
+    /* Wait for the retransmit timer to actually push this data to the
+     * wire for real, and check that the resulting completion arrives
+     * untainted by any stray report. */
+    for( int j = 0; j < 400 && got == 0; ++j ) {
+      usleep(1000);
+      zf_emu_sync();
+      zf_reactor_perform(st);
+      got = 1;
+      ZF_TRY(zft_get_tx_timestamps(ztx, &r, &got));
+    }
+
+    cmp_ok(got, "==", 1, "retransmitted data produces exactly one tx report");
+    cmp_ok((int)r.bytes, "==", pl,
+          "retransmitted tx report has the correct length");
+  }
+#endif
+
   static void test_flags(struct zf_stack *st,
                          struct zft *ztx, struct zft *zrx, unsigned flags)
   {
@@ -644,6 +695,9 @@ struct TCPTests: TCPParent {
     TCPTests::test_packet_retransmission_timestamps(stack, zrx, ztx);
     TCPParent::run(stack, zockets);
     test_coalesce(stack, ztx, zrx);
+#ifdef ZF_DEVEL
+    test_fast_send_failure(stack, ztx);
+#endif
     zft_shutdown_tx(ztx);
     zft_shutdown_tx(zrx);
     test_flags(stack, ztx, zrx, ZF_PKT_REPORT_TCP_FIN);
