@@ -106,7 +106,9 @@ void tcp_output_populate_header(struct tcphdr* tcp_hdr,
 
 
 /* Sends packet with tcp header from zocket cache.
- * This  function does not indicate failure in any way. */
+ * Returns PKT_SEND_FAILED if the send was not accepted by the NIC at all;
+ * returns PKT_INVALID if the send succeeded but there's no pkt_id that
+ * needs tracking; otherwise returns the pkt_id to track. */
 static inline pkt_id
 tcp_send_with_tcp_header(struct zf_tcp* tcp, const void* buf, size_t buflen,
                          zf_tx_req_id req_id)
@@ -125,7 +127,9 @@ tcp_send_with_tcp_header(struct zf_tcp* tcp, const void* buf, size_t buflen,
                        req_id,
                        &txq_req_id);
   zf_assert_impl(rc < 0, txq_req_id == NULL);
-  if( txq_req_id == NULL || (*txq_req_id & ZF_REQ_ID_PIO_FLAG) ||
+  if( txq_req_id == NULL )
+    return PKT_SEND_FAILED;
+  if( (*txq_req_id & ZF_REQ_ID_PIO_FLAG) ||
       (req_id & ZF_REQ_ID_PROTO_MASK) == ZF_REQ_ID_PROTO_TCP_FREE )
     return PKT_INVALID;
   return *txq_req_id & ZF_REQ_ID_PKT_ID_MASK;

@@ -358,7 +358,7 @@ void tcp_fast_send_tail(zf_tcp* tcp, const iovec* iov_, pkt_id pkt)
                         pcb->snd_right_edge, pkt);
 
   TCP_STATS_INC(tcp.xmit);
-  if( stack->tx_reports.enabled() )
+  if( pkt != PKT_SEND_FAILED && stack->tx_reports.enabled() )
     zf_tx_reports::prepare(&stack->tx_reports, TCP_ID(stack, tcp), true,
                            pcb->snd_lbb - tcp->pcb.snd_iss,
                            iov.iov_len, 0);
@@ -403,7 +403,7 @@ void tcp_fast_send_tail(zf_tcp* tcp, const iovec* iov_, pkt_id pkt)
     pkt = PKT_INVALID;
   }
 
-  if( pkt != PKT_INVALID ) {
+  if( pkt != PKT_INVALID && pkt != PKT_SEND_FAILED ) {
     seg = tcp_alloc_segment_in_flight(tcp, pkt, iov.iov_len);
     /* This doesn't need to allocate a pkt, and we check there are segs
      * available on the sendq, so we should always get a seg.
