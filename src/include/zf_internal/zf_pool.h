@@ -34,6 +34,17 @@ static const zf_logger zf_log_pool_trace(ZF_LC_POOL, ZF_LL_TRACE);
 typedef uint16_t pkt_id;
 #define PKT_INVALID ((pkt_id)~0u)
 
+/* Distinct from PKT_INVALID: indicates that a send was not accepted by the
+ * NIC at all (e.g. TXQ full), as opposed to PKT_INVALID which means a
+ * submission succeeded but doesn't need a tracked pkt_id (classic PIO, or
+ * a free-on-completion segment). Legitimate pkt ids only span 0..32767
+ * (see MAX_PKT_NIC_PAGES above), so this reuses otherwise-unused pkt id
+ * space without colliding with PKT_INVALID or any real pkt id. Kept here
+ * alongside PKT_INVALID, rather than next to its one current use in
+ * tcp_tx.h, so that it stays visible if MAX_PKT_NIC_PAGES or pkt_id ever
+ * change. */
+#define PKT_SEND_FAILED ((pkt_id)(~0u - 1))
+
 struct zf_attr;
 struct zf_stack;
 
